@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D机房监控中心</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #0a0e1a; }
+    #container { width: 100vw; height: 100vh; }
+    #header {
+      position: fixed; top: 0; left: 0; right: 0;
+      background: rgba(10, 14, 26, 0.95);
+      padding: 16px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 2px solid #1e88e5;
+      z-index: 100;
+    }
+    #header h1 { color: #00e5ff; font-size: 22px; font-weight: 600; }
+    #stats { display: flex; gap: 24px; }
+    .stat-item { color: #b0bec5; font-size: 14px; }
+    .stat-item span { color: #00e5ff; font-weight: 600; margin-left: 6px; }
+    #info-panel {
+      position: fixed;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 20, 35, 0.98);
+      border: 2px solid #00e5ff;
+      border-radius: 12px;
+      padding: 28px;
+      min-width: 340px;
+      display: none;
+      z-index: 200;
+      box-shadow: 0 0 40px rgba(0, 229, 255, 0.3);
+    }
+    #info-panel h2 { color: #00e5ff; margin-bottom: 18px; font-size: 20px; border-bottom: 1px solid #1e88e5; padding-bottom: 10px; }
+    #info-panel .info-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    #info-panel .info-label { color: #78909c; font-size: 14px; }
+    #info-panel .info-value { color: #ffffff; font-size: 14px; font-weight: 600; font-family: 'Consolas', monospace; }
+    #info-panel .ip-value { color: #69f0ae; font-size: 16px; letter-spacing: 1px; }
+    #info-panel .temp-warning { color: #ff5252 !important; animation: pulse 1s infinite; }
+    #info-panel .close-btn {
+      position: absolute; top: 12px; right: 16px;
+      background: none; border: none; color: #78909c;
+      font-size: 24px; cursor: pointer; transition: color 0.2s;
+    }
+    #info-panel .close-btn:hover { color: #ff5252; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+    #controls {
+      position: fixed; bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 14, 26, 0.9);
+      padding: 12px 24px;
+      border-radius: 30px;
+      border: 1px solid #1e88e5;
+      color: #78909c; font-size: 13px;
+      z-index: 100;
+    }
+    #legend {
+      position: fixed; bottom: 20px; right: 20px;
+      background: rgba(10, 14, 26, 0.9);
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid #1e88e5;
+      z-index: 100;
+    }
+    .legend-item { display: flex; align-items: center; margin: 6px 0; font-size: 12px; color: #b0bec5; }
+    .legend-color { width: 14px; height: 14px; border-radius: 3px; margin-right: 8px; }
+    .loading {
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      color: #00e5ff; font-size: 18px;
+      z-index: 500;
+    }
+    #selection-box {
+      position: fixed;
+      border: 2px solid #00e5ff;
+      background: rgba(0, 229, 255, 0.1);
+      pointer-events: none;
+      display: none;
+      z-index: 150;
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.3);
+    }
+    #sidebar {
+      position: fixed;
+      top: 80px; right: 0;
+      width: 360px;
+      max-height: calc(100vh - 100px);
+      background: rgba(10, 14, 26, 0.98);
+      border-left: 2px solid #1e88e5;
+      border-top: 2px solid #1e88e5;
+      border-bottom: 2px solid #1e88e5;
+      border-radius: 12px 0 0 12px;
+      transform: translateX(400px);
+      transition: transform 0.3s ease;
+      z-index: 120;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    #sidebar.open {
+      transform: translateX(0);
+    }
+    #sidebar-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid #1e88e5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      background: rgba(10, 14, 26, 0.98);
+      z-index: 1;
+    }
+    #sidebar-header h3 {
+      color: #00e5ff;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    #sidebar-close {
+      background: none;
+      border: none;
+      color: #78909c;
+      font-size: 22px;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    #sidebar-close:hover {
+      color: #ff5252;
+    }
+    #sidebar-stats {
+      padding: 12px 20px;
+      background: rgba(30, 136, 229, 0.1);
+      border-bottom: 1px solid #1e88e5;
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+    }
+    #sidebar-stats .stat {
+      display: flex;
+      flex-direction: column;
+    }
+    #sidebar-stats .stat-label {
+      color: #78909c;
+      font-size: 11px;
+    }
+    #sidebar-stats .stat-value {
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 16px;
+    }
+    #sidebar-stats .stat-value.warning {
+      color: #ff5252;
+    }
+    #sidebar-stats .stat-value.ok {
+      color: #69f0ae;
+    }
+    #server-list {
+      padding: 8px;
+    }
+    .server-item {
+      padding: 12px 14px;
+      margin-bottom: 6px;
+      background: rgba(30, 136, 229, 0.08);
+      border-radius: 8px;
+      border-left: 3px solid #1e88e5;
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    .server-item:hover {
+      background: rgba(30, 136, 229, 0.15);
+      transform: translateX(-2px);
+    }
+    .server-item.warning {
+      border-left-color: #ff5252;
+      background: rgba(255, 82, 82, 0.08);
+    }
+    .server-item.warning:hover {
+      background: rgba(255, 82, 82, 0.15);
+    }
+    .server-item.selected {
+      background: rgba(0, 229, 255, 0.15);
+      border-left-color: #00e5ff;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.2);
+    }
+    .server-item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .server-item-name {
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .server-item-status {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+    .status-ok {
+      background: rgba(105, 240, 174, 0.2);
+      color: #69f0ae;
+    }
+    .status-warning {
+      background: rgba(255, 82, 82, 0.2);
+      color: #ff5252;
+      animation: pulse 1s infinite;
+    }
+    .server-item-details {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #78909c;
+    }
+    .server-item-details span {
+      font-family: 'Consolas', monospace;
+    }
+    .server-item-ip {
+      color: #00e5ff;
+    }
+    .server-item-temp {
+      font-weight: 600;
+    }
+    .server-item-temp.warning {
+      color: #ff5252;
+    }
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: #546e7a;
+      font-size: 13px;
+    }
+    .empty-state-icon {
+      font-size: 36px;
+      margin-bottom: 10px;
+      opacity: 0.5;
+    }
+    #sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+    #sidebar::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+    }
+    #sidebar::-webkit-scrollbar-thumb {
+      background: #1e88e5;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div id="container"></div>
+  <div id="header">
+    <h1>🖥️ 3D机房监控中心</h1>
+    <div id="stats">
+      <div class="stat-item">机柜数: <span id="rack-count">0</span></div>
+      <div class="stat-item">服务器总数: <span id="server-count">0</span></div>
+      <div class="stat-item">运行正常: <span id="normal-count" style="color:#69f0ae">0</span></div>
+      <div class="stat-item">温度告警: <span id="warning-count" style="color:#ff5252">0</span></div>
+      <div class="stat-item">场景对象: <span id="scene-objects" style="color:#ffb74d">0</span></div>
+      <div class="stat-item">更新时间: <span id="update-time">--</span></div>
+    </div>
+  </div>
+
+  <div id="info-panel">
+    <button class="close-btn" onclick="closeInfoPanel()">×</button>
+    <h2 id="panel-title">服务器详情</h2>
+    <div class="info-row"><span class="info-label">服务器名称</span><span class="info-value" id="server-name">--</span></div>
+    <div class="info-row"><span class="info-label">IP 地址</span><span class="info-value ip-value" id="server-ip">--</span></div>
+    <div class="info-row"><span class="info-label">所属机柜</span><span class="info-value" id="server-rack">--</span></div>
+    <div class="info-row"><span class="info-label">槽位</span><span class="info-value" id="server-slot">--</span></div>
+    <div class="info-row"><span class="info-label">当前温度</span><span class="info-value" id="server-temp">--</span></div>
+    <div class="info-row"><span class="info-label">状态</span><span class="info-value" id="server-status">--</span></div>
+  </div>
+
+  <div id="legend">
+    <div class="legend-item"><div class="legend-color" style="background:#1e88e5"></div>正常运行</div>
+    <div class="legend-item"><div class="legend-color" style="background:#ff5252"></div>温度过高</div>
+    <div class="legend-item"><div class="legend-color" style="background:#455a64"></div>离线/未使用</div>
+  </div>
+
+  <div id="controls">鼠标拖拽旋转 | 滚轮缩放 | 双击服务器查看IP | 按住Shift拖拽批量选择</div>
+  <div class="loading" id="loading">加载中...</div>
+  <div id="selection-box"></div>
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h3 id="sidebar-title">📋 批量选择结果</h3>
+      <button id="sidebar-close" onclick="closeSidebar()">×</button>
+    </div>
+    <div id="sidebar-stats">
+      <div class="stat">
+        <span class="stat-label">已选机柜</span>
+        <span class="stat-value" id="stat-racks">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">服务器总数</span>
+        <span class="stat-value" id="stat-total">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">运行正常</span>
+        <span class="stat-value ok" id="stat-ok">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">温度告警</span>
+        <span class="stat-value warning" id="stat-warn">0</span>
+      </div>
+    </div>
+    <div id="server-list">
+      <div class="empty-state">
+        <div class="empty-state-icon">🎯</div>
+        <div>按住 Shift 键在 3D 画面中拖拽框选</div>
+        <div style="margin-top: 6px; font-size: 11px;">框选区域内的机柜将全部列出</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const RACK_CONFIG = {
+      width: 2,
+      depth: 1.2,
+      height: 6,
+      serverHeight: 0.55,
+      serverWidth: 1.6,
+      serverDepth: 1.0,
+      gapX: 4,
+      gapZ: 3
+    };
+
+    const THRESHOLD = 60;
+    const TEMP_POLL_INTERVAL = 2000;
+
+    let scene, camera, renderer, controls;
+    const serverObjects = new Map();
+    let currentData = null;
+
+    const selectionState = {
+      isSelecting: false,
+      shiftPressed: false,
+      startX: 0,
+      startY: 0,
+      endX: 0,
+      endY: 0,
+      selectedRackIds: new Set(),
+      selectedServerIds: new Set(),
+      highlightBoxes: []
+    };
+
+    function init() {
+      const container = document.getElementById('container');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a0e1a);
+      scene.fog = new THREE.Fog(0x0a0e1a, 20, 80);
+
+      camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.set(15, 12, 18);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.05;
+      controls.minDistance = 5;
+      controls.maxDistance = 50;
+      controls.maxPolarAngle = Math.PI / 2.1;
+
+      const ambientLight = new THREE.AmbientLight(0x4488aa, 0.6);
+      scene.add(ambientLight);
+
+      const mainLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      mainLight.position.set(10, 20, 10);
+      mainLight.castShadow = true;
+      mainLight.shadow.mapSize.width = 2048;
+      mainLight.shadow.mapSize.height = 2048;
+      scene.add(mainLight);
+
+      const blueLight = new THREE.PointLight(0x00aaff, 0.5, 30);
+      blueLight.position.set(0, 8, 0);
+      scene.add(blueLight);
+
+      createFloor();
+      createGrid();
+      animate();
+
+      window.addEventListener('resize', onWindowResize);
+      renderer.domElement.addEventListener('dblclick', onDoubleClick);
+      renderer.domElement.addEventListener('mousedown', onMouseDown);
+      renderer.domElement.addEventListener('mousemove', onMouseMove);
+      renderer.domElement.addEventListener('mouseup', onMouseUp);
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+    }
+
+    function createFloor() {
+      const floorGeo = new THREE.PlaneGeometry(60, 60);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: 0x12161f,
+        roughness: 0.9,
+        metalness: 0.1
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+    }
+
+    function createGrid() {
+      const gridHelper = new THREE.GridHelper(60, 30, 0x1e3a5f, 0x0f1a2a);
+      gridHelper.position.y = 0.01;
+      scene.add(gridHelper);
+    }
+
+    function createRack(rack) {
+      const rackGroup = new THREE.Group();
+      rackGroup.name = rack.id;
+
+      const frameGeo = new THREE.BoxGeometry(RACK_CONFIG.width, RACK_CONFIG.height, RACK_CONFIG.depth);
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: 0x263238,
+        roughness: 0.8,
+        metalness: 0.3
+      });
+      const frame = new THREE.Mesh(frameGeo, frameMat);
+      frame.position.y = RACK_CONFIG.height / 2;
+      frame.castShadow = true;
+      frame.receiveShadow = true;
+      rackGroup.add(frame);
+
+      const frontGeo = new THREE.BoxGeometry(RACK_CONFIG.width + 0.05, RACK_CONFIG.height + 0.05, 0.05);
+      const frontMat = new THREE.MeshStandardMaterial({
+        color: 0x37474f,
+        roughness: 0.6,
+        metalness: 0.5,
+        transparent: true,
+        opacity: 0.7
+      });
+      const front = new THREE.Mesh(frontGeo, frontMat);
+      front.position.set(0, RACK_CONFIG.height / 2, RACK_CONFIG.depth / 2 + 0.03);
+      rackGroup.add(front);
+
+      const edgeGeo = new THREE.EdgesGeometry(frameGeo);
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x1e88e5, linewidth: 2 });
+      const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+      edges.position.y = RACK_CONFIG.height / 2;
+      rackGroup.add(edges);
+
+      const label = createTextLabel(rack.name);
+      label.position.set(0, RACK_CONFIG.height + 0.5, 0);
+      rackGroup.add(label);
+
+      const x = rack.col * RACK_CONFIG.gapX;
+      const z = rack.row * RACK_CONFIG.gapZ;
+      rackGroup.position.set(x, 0, z);
+
+      return rackGroup;
+    }
+
+    function createTextLabel(text) {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 256;
+      canvas.height = 64;
+
+      ctx.fillStyle = 'rgba(10, 14, 26, 0.9)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = '#00e5ff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+
+      ctx.font = 'bold 24px Microsoft YaHei';
+      ctx.fillStyle = '#00e5ff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(2, 0.5, 1);
+      return sprite;
+    }
+
+    function createServer(server, rackGroup) {
+      const geo = new THREE.BoxGeometry(
+        RACK_CONFIG.serverWidth,
+        RACK_CONFIG.serverHeight,
+        RACK_CONFIG.serverDepth
+      );
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: getServerColor(server.temperature),
+        roughness: 0.4,
+        metalness: 0.6,
+        emissive: getServerEmissive(server.temperature),
+        emissiveIntensity: server.temperature > THRESHOLD ? 0.5 : 0.2
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const slotIndex = server.slot - 1;
+      const totalHeight = RACK_CONFIG.height - 0.5;
+      const startY = 0.25 + RACK_CONFIG.serverHeight / 2;
+      const spacing = totalHeight / 8;
+
+      mesh.position.set(
+        0,
+        startY + slotIndex * spacing,
+        RACK_CONFIG.depth / 2 + 0.08
+      );
+
+      mesh.userData = { ...server, isServer: true };
+
+      const ledGeo = new THREE.BoxGeometry(0.3, 0.05, 0.02);
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: server.temperature > THRESHOLD ? 0xff5252 : 0x69f0ae,
+        emissive: server.temperature > THRESHOLD ? 0xff5252 : 0x69f0ae,
+        emissiveIntensity: 1.0
+      });
+      const led = new THREE.Mesh(ledGeo, ledMat);
+      led.position.set(-RACK_CONFIG.serverWidth / 2 + 0.2, 0, 0.02);
+      mesh.add(led);
+
+      return mesh;
+    }
+
+    function getServerColor(temp) {
+      if (temp > THRESHOLD) return 0xff5252;
+      return 0x1e88e5;
+    }
+
+    function getServerEmissive(temp) {
+      if (temp > THRESHOLD) return new THREE.Color(0xff5252);
+      return new THREE.Color(0x0d47a1);
+    }
+
+    function disposeObject(obj) {
+      if (!obj) return;
+
+      if (obj.children && obj.children.length > 0) {
+        for (let i = obj.children.length - 1; i >= 0; i--) {
+          disposeObject(obj.children[i]);
+        }
+      }
+
+      if (obj.geometry) {
+        obj.geometry.dispose();
+        obj.geometry = null;
+      }
+
+      if (obj.material) {
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach(mat => disposeMaterial(mat));
+        } else {
+          disposeMaterial(obj.material);
+        }
+        obj.material = null;
+      }
+
+      if (obj.dispose && typeof obj.dispose === 'function') {
+        try { obj.dispose(); } catch (e) {}
+      }
+    }
+
+    function disposeMaterial(mat) {
+      if (!mat) return;
+
+      const textureProps = [
+        'map', 'alphaMap', 'aoMap', 'bumpMap', 'displacementMap',
+        'emissiveMap', 'envMap', 'lightMap', 'metalnessMap',
+        'normalMap', 'roughnessMap', 'specularMap', 'gradientMap'
+      ];
+
+      textureProps.forEach(prop => {
+        if (mat[prop] && mat[prop].dispose) {
+          if (mat[prop].image instanceof HTMLCanvasElement) {
+            const ctx = mat[prop].image.getContext('2d');
+            if (ctx) ctx.clearRect(0, 0, mat[prop].image.width, mat[prop].image.height);
+          }
+          mat[prop].dispose();
+          mat[prop] = null;
+        }
+      });
+
+      mat.dispose();
+    }
+
+    function disposeAllRacks() {
+      clearSelectionHighlights();
+      closeSidebar();
+
+      serverObjects.forEach(obj => {
+        if (obj.rackGroup) {
+          disposeObject(obj.rackGroup);
+          scene.remove(obj.rackGroup);
+        }
+      });
+
+      let removed = true;
+      while (removed) {
+        removed = false;
+        for (let i = scene.children.length - 1; i >= 0; i--) {
+          const child = scene.children[i];
+          if (child.name && child.name.startsWith('rack-')) {
+            disposeObject(child);
+            scene.remove(child);
+            removed = true;
+          }
+        }
+      }
+
+      selectionState.selectedRackIds.clear();
+      selectionState.selectedServerIds.clear();
+    }
+
+    function buildScene(data) {
+      disposeAllRacks();
+      serverObjects.clear();
+
+      data.racks.forEach(rack => {
+        const rackGroup = createRack(rack);
+        scene.add(rackGroup);
+
+        const rackServers = data.servers.filter(s => s.rackId === rack.id);
+        rackServers.forEach(server => {
+          const serverMesh = createServer(server, rackGroup);
+          rackGroup.add(serverMesh);
+          serverObjects.set(server.id, {
+            mesh: serverMesh,
+            rackGroup: rackGroup,
+            data: server
+          });
+        });
+      });
+
+      document.getElementById('rack-count').textContent = data.racks.length;
+      document.getElementById('server-count').textContent = data.servers.length;
+      updateStats(data);
+    }
+
+    function updateStats(data) {
+      const normal = data.servers.filter(s => s.temperature <= THRESHOLD).length;
+      const warning = data.servers.filter(s => s.temperature > THRESHOLD).length;
+      document.getElementById('normal-count').textContent = normal;
+      document.getElementById('warning-count').textContent = warning;
+      document.getElementById('scene-objects').textContent = scene.children.length;
+      document.getElementById('update-time').textContent = new Date().toLocaleTimeString();
+    }
+
+    function updateServerVisuals(data) {
+      data.servers.forEach(server => {
+        const obj = serverObjects.get(server.id);
+        if (obj) {
+          const mat = obj.mesh.material;
+          const isWarning = server.temperature > THRESHOLD;
+          const isSelected = selectionState.selectedServerIds.has(server.id);
+
+          mat.color.setHex(getServerColor(server.temperature));
+          mat.emissive = getServerEmissive(server.temperature);
+          mat.emissiveIntensity = isSelected ? 0.8 : (isWarning ? 0.5 : 0.2);
+
+          if (isWarning) {
+            if (!obj.blinkInterval) {
+              obj.blinkPhase = 0;
+              obj.blinkInterval = true;
+            }
+          } else {
+            obj.blinkInterval = false;
+            mat.opacity = 1;
+            mat.transparent = false;
+          }
+
+          if (obj.mesh.scale && !isSelected) {
+            obj.mesh.scale.y = 1;
+          }
+
+          const led = obj.mesh.children[0];
+          if (led) {
+            led.material.color.setHex(isWarning ? 0xff5252 : 0x69f0ae);
+            led.material.emissive.setHex(isWarning ? 0xff5252 : 0x69f0ae);
+          }
+
+          obj.data = server;
+        }
+      });
+
+      if (selectionState.selectedServerIds.size > 0) {
+        updateSidebar();
+      }
+
+      updateStats(data);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const time = Date.now() * 0.005;
+      serverObjects.forEach(obj => {
+        if (obj.mesh && obj.mesh.material) {
+          const isSelected = selectionState.selectedServerIds.has(obj.data.id);
+          const isWarning = obj.data.temperature > THRESHOLD;
+
+          if (obj.blinkInterval && isWarning) {
+            const blink = Math.sin(time * 3 + (obj.blinkPhase || 0)) * 0.5 + 0.5;
+            obj.mesh.material.emissiveIntensity = isSelected ? 0.8 : (0.2 + blink * 0.6);
+            obj.mesh.scale.y = isSelected ? 1.02 : (1 + blink * 0.05);
+          } else if (isSelected) {
+            obj.mesh.material.emissiveIntensity = 0.8;
+            obj.mesh.scale.y = 1.02;
+          }
+
+          const highlightBoxes = selectionState.highlightBoxes;
+          for (let i = 1; i < highlightBoxes.length; i += 2) {
+            const pulseBox = highlightBoxes[i];
+            if (pulseBox && pulseBox.material) {
+              pulseBox.material.opacity = 0.05 + Math.sin(time * 2) * 0.05;
+            }
+          }
+        }
+      });
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    function onDoubleClick(event) {
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+
+      const meshes = [];
+      serverObjects.forEach(obj => meshes.push(obj.mesh));
+
+      const intersects = raycaster.intersectObjects(meshes, false);
+
+      if (intersects.length > 0) {
+        const serverData = intersects[0].object.userData;
+        if (serverData.isServer) {
+          showServerInfo(serverData);
+        }
+      }
+    }
+
+    function onKeyDown(event) {
+      if (event.key === 'Shift' && !selectionState.shiftPressed) {
+        selectionState.shiftPressed = true;
+        controls.enabled = false;
+        renderer.domElement.style.cursor = 'crosshair';
+      }
+      if (event.key === 'Escape') {
+        clearSelection();
+      }
+    }
+
+    function onKeyUp(event) {
+      if (event.key === 'Shift') {
+        selectionState.shiftPressed = false;
+        if (!selectionState.isSelecting) {
+          controls.enabled = true;
+          renderer.domElement.style.cursor = 'default';
+        }
+      }
+    }
+
+    function onMouseDown(event) {
+      if (!selectionState.shiftPressed) return;
+      if (event.button !== 0) return;
+
+      selectionState.isSelecting = true;
+      selectionState.startX = event.clientX;
+      selectionState.startY = event.clientY;
+      selectionState.endX = event.clientX;
+      selectionState.endY = event.clientY;
+
+      const box = document.getElementById('selection-box');
+      box.style.display = 'block';
+      box.style.left = event.clientX + 'px';
+      box.style.top = event.clientY + 'px';
+      box.style.width = '0px';
+      box.style.height = '0px';
+
+      clearSelectionHighlights();
+    }
+
+    function onMouseMove(event) {
+      if (!selectionState.isSelecting) return;
+
+      selectionState.endX = event.clientX;
+      selectionState.endY = event.clientY;
+
+      const box = document.getElementById('selection-box');
+      const left = Math.min(selectionState.startX, selectionState.endX);
+      const top = Math.min(selectionState.startY, selectionState.endY);
+      const width = Math.abs(selectionState.endX - selectionState.startX);
+      const height = Math.abs(selectionState.endY - selectionState.startY);
+
+      box.style.left = left + 'px';
+      box.style.top = top + 'px';
+      box.style.width = width + 'px';
+      box.style.height = height + 'px';
+    }
+
+    function onMouseUp(event) {
+      if (!selectionState.isSelecting) return;
+
+      selectionState.isSelecting = false;
+      const box = document.getElementById('selection-box');
+      box.style.display = 'none';
+
+      if (selectionState.shiftPressed) {
+        renderer.domElement.style.cursor = 'crosshair';
+      } else {
+        controls.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+      }
+
+      const width = Math.abs(selectionState.endX - selectionState.startX);
+      const height = Math.abs(selectionState.endY - selectionState.startY);
+
+      if (width < 5 || height < 5) {
+        return;
+      }
+
+      performBoxSelection();
+    }
+
+    function performBoxSelection() {
+      const left = Math.min(selectionState.startX, selectionState.endX);
+      const right = Math.max(selectionState.startX, selectionState.endX);
+      const top = Math.min(selectionState.startY, selectionState.endY);
+      const bottom = Math.max(selectionState.startY, selectionState.endY);
+
+      selectionState.selectedRackIds.clear();
+      selectionState.selectedServerIds.clear();
+
+      const rackMeshes = [];
+      serverObjects.forEach(obj => {
+        if (obj.rackGroup) {
+          rackMeshes.push(obj.rackGroup);
+        }
+      });
+
+      const uniqueRacks = new Set(rackMeshes);
+
+      uniqueRacks.forEach(rackGroup => {
+        const rackCenter = new THREE.Vector3();
+        rackGroup.getWorldPosition(rackCenter);
+
+        const screenPos = rackCenter.clone().project(camera);
+        const screenX = (screenPos.x + 1) / 2 * window.innerWidth;
+        const screenY = (-screenPos.y + 1) / 2 * window.innerHeight;
+
+        if (screenX >= left && screenX <= right && screenY >= top && screenY <= bottom) {
+          selectionState.selectedRackIds.add(rackGroup.name);
+        }
+      });
+
+      serverObjects.forEach(obj => {
+        if (selectionState.selectedRackIds.has(obj.data.rackId)) {
+          selectionState.selectedServerIds.add(obj.data.id);
+        }
+      });
+
+      const ndcLeft = (left / window.innerWidth) * 2 - 1;
+      const ndcRight = (right / window.innerWidth) * 2 - 1;
+      const ndcTop = -(top / window.innerHeight) * 2 + 1;
+      const ndcBottom = -(bottom / window.innerHeight) * 2 + 1;
+
+      const frustum = new THREE.Frustum();
+      const projScreenMatrix = new THREE.Matrix4();
+      camera.updateMatrixWorld();
+      projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+
+      const leftBottom = new THREE.Vector3(ndcLeft, ndcBottom, -1).unproject(camera);
+      const leftTop = new THREE.Vector3(ndcLeft, ndcTop, -1).unproject(camera);
+      const rightBottom = new THREE.Vector3(ndcRight, ndcBottom, -1).unproject(camera);
+      const rightTop = new THREE.Vector3(ndcRight, ndcTop, -1).unproject(camera);
+      const leftBottomFar = new THREE.Vector3(ndcLeft, ndcBottom, 1).unproject(camera);
+      const leftTopFar = new THREE.Vector3(ndcLeft, ndcTop, 1).unproject(camera);
+      const rightBottomFar = new THREE.Vector3(ndcRight, ndcBottom, 1).unproject(camera);
+      const rightTopFar = new THREE.Vector3(ndcRight, ndcTop, 1).unproject(camera);
+
+      uniqueRacks.forEach(rackGroup => {
+        const box = new THREE.Box3().setFromObject(rackGroup);
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+
+        const points = [
+          new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+          new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+          new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+          new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+          new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+          new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+          new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+          new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+          center
+        ];
+
+        let insideCount = 0;
+        points.forEach(p => {
+          const sp = p.clone().project(camera);
+          const sx = (sp.x + 1) / 2 * window.innerWidth;
+          const sy = (-sp.y + 1) / 2 * window.innerHeight;
+          if (sx >= left - 50 && sx <= right + 50 && sy >= top - 50 && sy <= bottom + 50) {
+            insideCount++;
+          }
+        });
+
+        if (insideCount >= 5) {
+          selectionState.selectedRackIds.add(rackGroup.name);
+        }
+      });
+
+      selectionState.selectedRackIds.forEach(rackId => {
+        serverObjects.forEach(obj => {
+          if (obj.data.rackId === rackId) {
+            selectionState.selectedServerIds.add(obj.data.id);
+          }
+        });
+      });
+
+      highlightSelectedRacks();
+      updateSidebar();
+    }
+
+    function highlightSelectedRacks() {
+      clearSelectionHighlights();
+
+      selectionState.selectedRackIds.forEach(rackId => {
+        let rackGroup = null;
+        serverObjects.forEach(obj => {
+          if (obj.rackGroup.name === rackId) {
+            rackGroup = obj.rackGroup;
+          }
+        });
+
+        if (rackGroup) {
+          const box = new THREE.Box3().setFromObject(rackGroup);
+          const size = new THREE.Vector3();
+          box.getSize(size);
+          const center = new THREE.Vector3();
+          box.getCenter(center);
+
+          const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z));
+          const lineMat = new THREE.LineBasicMaterial({
+            color: 0x00e5ff,
+            linewidth: 2,
+            transparent: true,
+            opacity: 0.9
+          });
+          const wireframe = new THREE.LineSegments(edges, lineMat);
+          wireframe.position.copy(center);
+          scene.add(wireframe);
+          selectionState.highlightBoxes.push(wireframe);
+
+          const pulseMat = new THREE.MeshBasicMaterial({
+            color: 0x00e5ff,
+            transparent: true,
+            opacity: 0.1,
+            side: THREE.DoubleSide
+          });
+          const pulseBox = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), pulseMat);
+          pulseBox.position.copy(center);
+          scene.add(pulseBox);
+          selectionState.highlightBoxes.push(pulseBox);
+        }
+      });
+
+      serverObjects.forEach(obj => {
+        if (selectionState.selectedServerIds.has(obj.data.id)) {
+          obj.mesh.material.emissiveIntensity = 0.8;
+          obj.mesh.scale.y = 1.02;
+        }
+      });
+    }
+
+    function clearSelectionHighlights() {
+      selectionState.highlightBoxes.forEach(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach(m => m.dispose());
+          } else {
+            obj.material.dispose();
+          }
+        }
+        scene.remove(obj);
+      });
+      selectionState.highlightBoxes = [];
+
+      serverObjects.forEach(obj => {
+        if (obj.mesh && obj.mesh.material) {
+          const isWarning = obj.data.temperature > THRESHOLD;
+          obj.mesh.material.emissiveIntensity = isWarning ? 0.5 : 0.2;
+          obj.mesh.scale.y = 1;
+        }
+      });
+    }
+
+    function clearSelection() {
+      clearSelectionHighlights();
+      selectionState.selectedRackIds.clear();
+      selectionState.selectedServerIds.clear();
+      closeSidebar();
+    }
+
+    function updateSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const serverList = document.getElementById('server-list');
+
+      if (selectionState.selectedServerIds.size === 0) {
+        closeSidebar();
+        return;
+      }
+
+      sidebar.classList.add('open');
+
+      const selectedServers = [];
+      selectionState.selectedServerIds.forEach(id => {
+        const obj = serverObjects.get(id);
+        if (obj) {
+          selectedServers.push(obj.data);
+        }
+      });
+
+      selectedServers.sort((a, b) => {
+        if (a.rackId !== b.rackId) return a.rackId.localeCompare(b.rackId);
+        return a.slot - b.slot;
+      });
+
+      const rackCount = selectionState.selectedRackIds.size;
+      const totalCount = selectedServers.length;
+      const warningCount = selectedServers.filter(s => s.temperature > THRESHOLD).length;
+      const okCount = totalCount - warningCount;
+
+      document.getElementById('stat-racks').textContent = rackCount;
+      document.getElementById('stat-total').textContent = totalCount;
+      document.getElementById('stat-ok').textContent = okCount;
+      document.getElementById('stat-warn').textContent = warningCount;
+
+      const rackNames = [];
+      selectionState.selectedRackIds.forEach(id => {
+        const rack = currentData.racks.find(r => r.id === id);
+        if (rack) rackNames.push(rack.name);
+      });
+      document.getElementById('sidebar-title').textContent = `📋 ${rackNames.join(', ')}`;
+
+      serverList.innerHTML = '';
+
+      if (selectedServers.length === 0) {
+        serverList.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-icon">📭</div>
+            <div>该区域内没有服务器</div>
+          </div>
+        `;
+        return;
+      }
+
+      selectedServers.forEach(server => {
+        const isWarning = server.temperature > THRESHOLD;
+        const item = document.createElement('div');
+        item.className = 'server-item' + (isWarning ? ' warning' : '');
+        item.dataset.serverId = server.id;
+
+        item.innerHTML = `
+          <div class="server-item-header">
+            <span class="server-item-name">${server.name}</span>
+            <span class="server-item-status ${isWarning ? 'status-warning' : 'status-ok'}">
+              ${isWarning ? '⚠️ 告警' : '✅ 正常'}
+            </span>
+          </div>
+          <div class="server-item-details">
+            <span class="server-item-ip">${server.ip}</span>
+            <span>槽位 ${server.slot}</span>
+            <span class="server-item-temp ${isWarning ? 'warning' : ''}">${server.temperature.toFixed(1)}°C</span>
+          </div>
+        `;
+
+        item.addEventListener('click', () => {
+          document.querySelectorAll('.server-item').forEach(el => el.classList.remove('selected'));
+          item.classList.add('selected');
+          showServerInfo(server);
+          focusOnServer(server.id);
+        });
+
+        serverList.appendChild(item);
+      });
+    }
+
+    function focusOnServer(serverId) {
+      const obj = serverObjects.get(serverId);
+      if (!obj) return;
+
+      const target = new THREE.Vector3();
+      obj.mesh.getWorldPosition(target);
+
+      const direction = new THREE.Vector3()
+        .subVectors(camera.position, controls.target)
+        .normalize();
+
+      const newTarget = target.clone();
+      const newPosition = newTarget.clone().add(direction.multiplyScalar(8));
+
+      const startTarget = controls.target.clone();
+      const startPos = camera.position.clone();
+      const duration = 500;
+      const startTime = Date.now();
+
+      function animateCamera() {
+        const elapsed = Date.now() - startTime;
+        const t = Math.min(elapsed / duration, 1);
+        const ease = 1 - Math.pow(1 - t, 3);
+
+        controls.target.lerpVectors(startTarget, newTarget, ease);
+        camera.position.lerpVectors(startPos, newPosition, ease);
+
+        if (t < 1) {
+          requestAnimationFrame(animateCamera);
+        }
+      }
+      animateCamera();
+    }
+
+    window.closeSidebar = function() {
+      document.getElementById('sidebar').classList.remove('open');
+      clearSelectionHighlights();
+      selectionState.selectedRackIds.clear();
+      selectionState.selectedServerIds.clear();
+    };
+
+    function showServerInfo(server) {
+      const panel = document.getElementById('info-panel');
+      document.getElementById('panel-title').textContent = server.name;
+      document.getElementById('server-name').textContent = server.name;
+      document.getElementById('server-ip').textContent = server.ip;
+      document.getElementById('server-rack').textContent = server.rackId.replace('rack-', '');
+      document.getElementById('server-slot').textContent = server.slot;
+
+      const tempEl = document.getElementById('server-temp');
+      tempEl.textContent = server.temperature.toFixed(1) + '°C';
+      tempEl.className = 'info-value' + (server.temperature > THRESHOLD ? ' temp-warning' : '');
+
+      const statusEl = document.getElementById('server-status');
+      if (server.temperature > THRESHOLD) {
+        statusEl.textContent = '⚠️ 温度告警';
+        statusEl.style.color = '#ff5252';
+      } else {
+        statusEl.textContent = '✅ 正常运行';
+        statusEl.style.color = '#69f0ae';
+      }
+
+      panel.style.display = 'block';
+    }
+
+    window.closeInfoPanel = function() {
+      document.getElementById('info-panel').style.display = 'none';
+    };
+
+    async function fetchData() {
+      try {
+        const res = await fetch('/api/datacenter');
+        const data = await res.json();
+
+        const needRebuild = !currentData ||
+          data.racks.length !== currentData.racks.length ||
+          data.servers.length !== currentData.servers.length;
+
+        if (needRebuild) {
+          if (currentData) {
+            console.log(`[机房监控] 数据结构变化，重建场景... 旧:${currentData.servers.length}台 新:${data.servers.length}台`);
+          }
+          currentData = data;
+          buildScene(data);
+          document.getElementById('loading').style.display = 'none';
+        } else {
+          currentData = data;
+          updateServerVisuals(data);
+        }
+      } catch (err) {
+        console.error('获取数据失败:', err);
+      }
+    }
+
+    window.addEventListener('beforeunload', () => {
+      disposeAllRacks();
+      serverObjects.clear();
+      if (renderer) {
+        renderer.dispose();
+        renderer.forceContextLoss();
+      }
+    });
+
+    init();
+    fetchData();
+    setInterval(fetchData, TEMP_POLL_INTERVAL);
+  </script>
+</body>
+</html>
